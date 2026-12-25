@@ -1,19 +1,12 @@
-# Welcome to Apache Steve <http://steve.apache.org/>
+# Welcome to Apache STeVe <https://steve.apache.org/>
 
-Apache Steve is software to conduct a vote using the STV (Single
-Transferable Vote) and other voting algorithms. The tool grew out of the voting
-system used to elect the Apache Software Foundation Board of
-Directors.
+Apache STeVe is software to conduct a vote using the STV (Single Transferable Vote) and other voting algorithms. The tool grew out of the voting system used to elect the Apache Software Foundation Board of Directors.
 
-Read more about STV at
-http://en.wikipedia.org/wiki/Single_transferable_vote
+Read more about STV at https://en.wikipedia.org/wiki/Single_transferable_vote.
 
 > [!NOTE]
 >
-> The `v3` directory contains the current (ongoing) version of Steve.
-> Read the [v3/README.md](v3/README.md) file for more information about
-> this version. Read the [Getting Started Guide](v3/docs/quickstart.md)
-> to set up a development environment for v3.
+> The `v3` directory contains the current (ongoing) version of STeVe. Read [v3/README.md](v3/README.md) for more information about this version, and read the [Getting Started Guide](v3/docs/quickstart.md) to set up a development environment for v3.
 
 ## STV tally and what-if
 
@@ -69,24 +62,15 @@ repository. See the site README for local development and preview publishing.
 
 ## Mailing Lists
 
-Discussion about Steve takes place on the following mailing lists:
+Discussion about STeVe takes place on the following mailing lists:
 
-    dev@steve.apache.org    - About using Steve and developing Steve
-
-Notification on all code changes are sent to the following mailing list:
-
-    commits@steve.apache.org
+- `dev@steve.apache.org` — using and developing STeVe
+- `commits@steve.apache.org` — commit notifications
 
 The mailing lists are open to anyone and publicly archived.
 
-You can subscribe the mailing lists by sending a message to
-`<LIST>-subscribe@steve.apache.org` (for example
-`dev-subscribe@steve.apache.org`).  To unsubscribe, send a message to
-`<LIST>-unsubscribe@steve.apache.org`.  For more instructions, send a
-message to `<LIST>-help@steve.apache.org`.
+Subscribe by sending a message to `<LIST>-subscribe@steve.apache.org` (for example `dev-subscribe@steve.apache.org`). Unsubscribe via `<LIST>-unsubscribe@steve.apache.org`, or send a message to `<LIST>-help@steve.apache.org` for instructions.
 
 ## Issue Tracker
 
-If you encounter errors in Steve or want to suggest an improvement or a new
-feature, please visit the Steve issue tracker at
-https://github.com/apache/steve/issues
+If you encounter errors in STeVe or want to suggest an improvement or a new feature, please open an issue at https://github.com/apache/steve/issues.

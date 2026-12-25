@@ -2,119 +2,74 @@
 
 ## Overview
 
-Apache STeVe (Secure Team Voting Engine) v3 is a web-based voting system built for the Apache Software Foundation. It provides a secure, anonymous voting platform for elections, supporting multiple vote types (e.g., Yes/No/Abstain motions and Single Transferable Vote elections). The server is implemented in Python using the Quart asynchronous web framework, with a SQLite database backend for persistence.
-
-The architecture emphasizes security, modularity, and ease of maintenance. It follows a layered design with clear separation of concerns: web handling, business logic, data access, and utilities.
+Apache STeVe v3 is a web-based voting system built for the Apache Software Foundation. It provides an anonymous voting platform supporting Yes/No/Abstain motions (`yna`) and Single Transferable Vote elections (`stv`). The server is implemented in Python using `asfquart` (Quart) with a SQLite database backend.
 
 ## Directory Structure
 
-```
+```text
 v3/
-├── server/                    # Main server application
+├── docs/                      # Setup, schema, and SQL guides
+├── queries.yaml               # Parameterized SQL queries and cursors
+├── schema.sql                 # SQLite schema and triggers
+├── server/                    # Web application and CLI utilities
 │   ├── api.py                 # API endpoints (currently minimal)
 │   ├── bin/                   # Command-line utilities
-│   │   ├── load-fakedata.py   # Script to populate test data
-│   │   └── tally.py           # Election tallying and reporting
-│   ├── certs/                 # TLS certificates for HTTPS
-│   ├── config.yaml            # Server configuration (YAML)
-│   ├── docs/                  # Per-issue documentation storage
-│   ├── main.py                # Application entry point
-│   ├── pages.py               # Web page handlers (routes)
-│   ├── static/                # Static assets (CSS, JS, images)
-│   │   ├── css/
-│   │   ├── js/
-│   │   └── favicon.ico
-│   └── templates/             # EZT templates for HTML rendering
-├── steve/                     # Core business logic and data models
-│   ├── crypto.py              # Cryptographic utilities (salts, keys, tokens)
-│   ├── election.py            # Election model and database operations
-│   ├── persondb.py            # Person/PersonDB model for voter management
-│   └── vtypes/                # Vote type implementations
-│       └── __init__.py        # Registry of supported vote types
-└── tests/                     # (Removed in some contexts) Unit tests
+│   │   ├── asf-load-ldap.py   # Sync ASF LDAP people into steve.db
+│   │   ├── create-election.py # Atomic YAML election importer
+│   │   ├── load-fakedata.py   # Populate synthetic development data
+│   │   ├── mail-voters.py     # Send ballot notifications to voters
+│   │   └── tally.py           # Offline tamper check and vote tally CLI
+│   ├── certs/                 # Development TLS certificate instructions
+│   ├── config.yaml.example    # Server configuration template
+│   ├── main.py                # Standalone and ASGI (Hypercorn) entry point
+│   ├── pages.py               # Web page and form mutation handlers
+│   ├── static/                # Bootstrap, SortableJS, and app assets
+│   └── templates/             # EZT HTML templates
+├── steve/                     # Core domain model and cryptography
+│   ├── crypto.py              # Salts, Argon2 tokens, HKDF/Fernet encryption
+│   ├── election.py            # Election lifecycle, transactions, voter eligibility
+│   ├── persondb.py            # Voter directory lookups and updates
+│   └── vtypes/                # Vote type registry and validators/talliers
+│       ├── __init__.py
+│       ├── stv.py
+│       └── yna.py
+└── tests/                     # Unittest regression suite and STV fixtures
 ```
 
 ## Key Components
 
-### Web Layer (Quart Framework)
+### Web Layer (`server/`)
 
-- **Framework**: Uses Quart, an asynchronous version of Flask, for handling HTTP requests. This allows non-blocking I/O for better performance in I/O-bound operations like database queries.
-- **Routing**: Handled in `pages.py` with decorators like `@APP.get('/')`. Routes are organized by functionality (e.g., voter pages, admin pages).
-- **Authentication**: Relies on external ASF authentication via `asfquart.auth`. Requires committer-level access for most operations.
-- **Templates**: Uses EZT (Easy Template) for server-side rendering. Templates are stored in `templates/` and use `[variable]` syntax for substitution. Includes includes for headers/footers.
-- **Static Assets**: Served from `static/` directory, including Bootstrap CSS/JS, custom CSS, and JavaScript utilities.
-- **Middleware**: Includes session management, session-token CSRF protection for mutations, and flash messages for user feedback. Election management is restricted to the election owner; `authz` delegation is not implemented.
+- **Framework**: `asfquart` (asynchronous Quart) with `main.py` supporting standalone mode for local development and ASGI (Hypercorn) for production.
+- **Routing**: Defined in `pages.py` (`/` home, `/voter`, `/vote-on/<eid>`, `/admin`, `/manage/<eid>`, `/manage-voters/<eid>`, `/manage-voter/<eid>/<pid>`, `/manage-stv/<eid>/<iid>`, `/docs/<iid>/<docname>`, and `/do-*` POST mutation routes).
+- **Templates**: Server-rendered EZT templates loaded via `asfquart` with `ezt.FORMAT_HTML` escaping by default.
+- **Middleware and decorators**: `@load_election` and `@load_election_issue` manage scoped database connections and HTTP 404/409 mapping; `@require_election_owner` enforces `owner_pid` management access; `@APP.before_request check_csrf()` enforces session CSRF tokens on all `/do-*` POST routes.
 
 ### Business Logic Layer (`steve/`)
 
-- **Election Model** (`election.py`): Core class `Election` manages election lifecycle (creation, opening, closing). Handles issues, votes, and voter eligibility. Uses prepared SQL queries for database interactions.
-- **Person Database** (`persondb.py`): Manages voter information (PID, name, email). Provides lookup and addition methods.
-- **Cryptography** (`crypto.py`): Handles secure token generation, salts, and vote encryption. Uses Argon2 for key derivation.
-- **Vote Types** (`vtypes/`): Modular system for different voting methods (e.g., 'yna' for Yes/No/Abstain, 'stv' for Single Transferable Vote). Registry in `__init__.py`.
+- **Election Model (`election.py`)**: Manages election states (`editable`, `open`, `closed`), issues, `mayvote` eligibility, atomic ballot validation and recording, and tamper detection (`is_tampered()`).
+- **Person Directory (`persondb.py`)**: Manages the shared `person` table (`pid`, `name`, `email`).
+- **Cryptography (`crypto.py`)**: Derives `opened_key` and `vote_token` via BLAKE2b + Argon2, stretches per-vote keys with HKDF, and encrypts votestrings with Fernet.
+- **Vote Types (`vtypes/`)**: Validates and tallies `yna` and `stv` ballots. `stv.py` delegates Meek STV counting to `monitoring/stv_tool.py`.
 
 ### Data Layer
 
-- **Database**: SQLite for simplicity and portability. Schema includes tables for elections, issues, votes, persons, and voter eligibility (mayvote).
-- **Queries**: SQL queries are defined in a separate YAML file (referenced but not shown in provided files). Accessed via prepared statements in the `Election` class.
-- **Connections**: Database connections are opened per operation or cached in the app context. Uses `sqlite3` with row factories for dict-like access.
+- **Database**: Single SQLite database defined in `schema.sql`, opened with `PRAGMA foreign_keys = ON`.
+- **Queries**: Parameterized SQL statements loaded from `queries.yaml` via `asfpy.db`.
+- **Transactions**: `Election.transaction()` wraps mutations in `BEGIN IMMEDIATE` (or a `SAVEPOINT` when participating in a caller-owned transaction). `Election` and `PersonDB.open()` support context managers to close owned connections while leaving borrowed connections to their caller.
 
-### Utilities and Scripts (`bin/`)
+## Security
 
-- **Tallying** (`tally.py`): Command-line tool for processing election results. Uses the `Election` class to compute tallies and generate reports.
-- **Data Loading** (`load-fakedata.py`): Populates the database with test data for development.
-
-## Code Conventions
-
-### Python Style
-
-- **Imports**: Standard library first, then third-party (e.g., `import pathlib`, `import quart`), then local modules. Uses absolute imports within the package.
-- **Constants**: All uppercase with underscores (e.g., `FMT_DATE = '%b %d'`). No abbreviations unless standard.
-- **Variables**: Snake_case for locals/functions, PascalCase for classes.
-- **Error Handling**: Exceptions are raised for errors (e.g., `ElectionNotFound`). No broad try/except blocks; scripts exit on failure.
-- **Logging**: Uses Python's `logging` module. Root logger set to INFO to suppress third-party noise. Local loggers (e.g., `_LOGGER`) can be DEBUG. F-strings for log messages (e.g., `logger.debug(f"Processing {item}")`).
-- **Async/Await**: Used throughout Quart handlers for non-blocking operations.
-- **Type Hints**: Not used (per project style; avoid unless requested).
-- **Docstrings**: Minimal; not enforced.
-
-### File and Directory Layout
-
-- **Modularity**: Each major component in its own file (e.g., `pages.py` for routes, `election.py` for model).
-- **Separation**: Web logic in `server/`, business logic in `steve/`, scripts in `bin/`.
-- **Configuration**: YAML for config (`config.yaml`), with defaults in code.
-- **Assets**: Organized by type (CSS, JS) in `static/`.
-- **Templates**: Flat structure in `templates/`, with includes for reuse.
-
-### Database Patterns
-
-- **Prepared Statements**: All SQL uses parameterized queries to prevent injection.
-- **Transactions**: Implicit in SQLite; explicit commits for multi-step operations.
-- **Schema Evolution**: Not shown; assumes schema is static or handled externally.
-- **Joins and Counts**: Queries use JOINs for related data (e.g., voter counts via `mayvote` table).
-
-### Security
-
-- **Authentication**: External (ASF OAuth via `asfquart`); no local auth.
-- **Authorization**: PMC-member role check for election creation (`R.pmc_member`), per-election `owner_pid` enforcement for all management pages and mutations, and per-issue `mayvote` eligibility checks for voting and supporting documents.
+- **Authentication**: External ASF OAuth via `asfquart`; no local password store.
+- **Authorization**: PMC-member role check for election creation (`R.pmc_member`), per-election `owner_pid` enforcement for all management pages and mutations, strict `eid` scoping on issue operations, and per-issue `mayvote` eligibility checks for voting and supporting documents. The `authz` column is reserved and grants no delegated access.
 - **Encryption**: Votes are encrypted at rest; keys are derived with Argon2 and HKDF.
-- **CSRF**: Session-scoped random CSRF tokens validated on all `/do-*` `POST` routes (`csrf_token` form field or `X-CSRFToken` header), alongside `asfquart`'s `SameSite=Strict` session cookies.
-- **Output Encoding**: Templates render through `asfquart` with `ezt.FORMAT_HTML` escaping; client-side STV data is passed via HTML-escaped JSON data attributes rather than inline `<script>` interpolation.
-- **HTTPS**: Enforced via TLS certificates in `certs/` or an upstream reverse proxy.
+- **CSRF**: Session-scoped random CSRF tokens validated on all `/do-*` `POST` routes (`csrf_token` form field or `X-CSRFToken` header), alongside `asfquart`'s `SameSite=Strict`, `Secure`, `HttpOnly` `__Host-session` cookies.
+- **Output Encoding**: Templates render through `asfquart` with `ezt.FORMAT_HTML` escaping; client-side STV data is passed via HTML-escaped JSON data attributes rather than inline `<script>` interpolation, and `doc:<filename>` links are rendered from structured segments without raw HTML.
+- **HTTPS**: Enforced via TLS certificates in `certs/` for local development or an upstream reverse proxy in production.
 
-### Development and Deployment
+## Development, Testing, and Deployment
 
-- **Entry Point**: `main.py` with `if __name__ == '__main__'` for standalone, ASGI for production.
-- **Configuration**: Loaded from `config.yaml` relative to app directory.
-- **Testing**: Unit tests in `tests/` (removed in some contexts).
-- **Dependencies**: Managed via `uv` (Python package manager); includes Quart, asfpy, etc.
-
-## Patterns and Idioms
-
-- **Decorator-Based Loading**: `@load_election` and `@load_election_issue` decorators fetch and pass database objects to handlers.
-- **EasyDict Usage**: `edict` from `easydict` for dict-like objects with attribute access (e.g., `result.election = election.get_metadata()`).
-- **Template Rendering**: `asfquart.utils.render()` for EZT templates.
-- **Flash Messages**: Session-based user feedback using Quart's flash system.
-- **Stopwatch**: `asfpy.stopwatch.Stopwatch()` for performance monitoring in debug mode.
-- **EZT Boolean Flags**: `ezt.boolean()` for conditional rendering in templates.
-- **Randomization**: Shuffles candidate lists to avoid bias in STV elections.
-
-This architecture supports scalable, secure voting while remaining maintainable and extensible.
+- **Dependencies**: Managed with `uv` (`v3/pyproject.toml`).
+- **Code Quality**: Formatted and linted with `ruff` and type-checked with `mypy` (see `AGENTS.md`).
+- **Tests**: Regression suite in `v3/tests/` (`uv run python -m unittest discover -s tests -p 'test_*.py'`), run automatically by `.github/workflows/ci.yml`.
+- **Deployment**: Run behind an ASGI server such as Hypercorn (`uv run python3 -m hypercorn main:steve_app`) with an HTTPS reverse proxy in front.
