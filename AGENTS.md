@@ -25,6 +25,6 @@ From the repository root (where this `AGENTS.md` file lives), run the following 
 
 - **Language**: All code, documentation, and comments MUST be written in **English**.
 - **Dependencies**: Use `uv` for all dependency management tasks (e.g., `uv sync`, `uv run`).
-- **CI Alignment**: These steps align with the `.github/workflows/linting.yml` and `.github/workflows/type-tests.yml` configurations.
+- **CI Alignment**: These steps align with `.github/workflows/ci.yml`.
 
 Ensure all checks pass before considering a task complete.
