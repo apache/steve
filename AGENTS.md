@@ -21,6 +21,11 @@ From the repository root (where this `AGENTS.md` file lives), run the following 
     uv run mypy --ignore-missing-imports .
     ```
 
+4.  **Regression Tests**: Run the test suite.
+    ```bash
+    uv run python -m unittest discover -s tests -p 'test_*.py'
+    ```
+
 ## Development Standards
 
 - **Language**: All code, documentation, and comments MUST be written in **English**.

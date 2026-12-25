@@ -7,8 +7,9 @@ The `tally.py` script is used by administrators to tally votes for all issues in
 Run the script with `uv run --script tally.py [options]`.
 
 ### Options
-- `--spy-on-open-elections`: Allow tallying of open elections. This is a long flag to ensure intentional use. Use with extreme caution, as it may expose incomplete or sensitive data.
+- `--spy-on-open-elections`: Include open elections when listing interactive choices. Note that `Election.tally_issue()` currently requires a closed election (`S_CLOSED`), so attempting to tally an open election raises `ElectionBadState`.
 - `--election-id <EID>`: Specify the election ID directly to skip interactive selection.
+- `--issue-id <IID>`: Specify a single issue ID to tally directly (infers the election ID and skips interactive selection).
 - `--db-path <PATH>`: Path to the database file (default: `../steve.db` relative to the script).
 - `--output <FORMAT>`: Output format, either `text` (default) or `json`.
 
@@ -32,16 +33,16 @@ If `--election-id` is not provided:
 ## Security and Concerns
 - **Misuse**: This script can reveal vote results prematurely if used with `--spy-on-open-elections`. There are no built-in restrictions on who can run it—ensure only trusted admins have access. Consider OS-level permissions or environment checks.
 - **Performance**: Tallying is intentionally slow due to cryptographic operations to protect voter privacy. Do not expect web-like response times; run in a background process if needed.
-- **Logging**: No internal logging is performed, as it could be tampered with. Results are only output to stdout/stderr.
-- **Tampering**: Elections are checked for tampering before tallying. If tampered, the script exits with an error.
-- **Errors**: All exceptions are allowed to propagate and crash the script. Fix issues and retry.
+- **Logging**: Diagnostics and errors are written to `stderr` via Python `logging` so `stdout` stays clean for `--output json`.
+- **Tampering**: Elections are checked for tampering before tallying. If tampered, the script logs to `stderr` and exits non-zero.
+- **Errors**: Exceptions during tallying are logged to `stderr` and propagated (fail hard rather than silently dropping ballots).
 
 ## Examples
-- Tally a specific closed election: `./tally.py --election-id ABC123`
-- Spy on an open election: `./tally.py --spy-on-open-elections --election-id DEF456`
-- Interactive with JSON output: `./tally.py --output json`
+- Tally a specific closed election: `uv run server/bin/tally.py --election-id ABC123`
+- Tally a single issue as JSON: `uv run server/bin/tally.py --issue-id DEF456 --output json`
+- Interactive with JSON output: `uv run server/bin/tally.py --output json`
 
 ## TODO
-- Add unit and integration tests for tallying logic, edge cases (e.g., no votes, mixed vtypes), and CLI behavior.
-- Consider adding progress indicators for large elections.
-- Evaluate automating tally runs post-election closure.
+- Resolve the `--spy-on-open-elections` contract against `Election.tally_issue()`'s closed-election requirement (tracked in `v3/TODO.md`).
+- Consider adding progress indicators on `stderr` for large elections.
+- Evaluate owner-authorized tally workflows after election closure.
