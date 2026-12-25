@@ -15,7 +15,7 @@
 # specific language governing permissions and limitations
 # under the License.
 
-# The votestring will be lower-cased. What is the result?
+# validate_vote requires canonical lowercase tokens. tally counts historical values as stored.
 YES = {
     'y',
     'yes',

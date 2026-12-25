@@ -93,11 +93,12 @@ v3/
 
 ### Security
 
-- **Authentication**: External (ASF OAuth); no local auth.
-- **Authorization**: Role-based (committer, PMC member) via decorators.
-- **Encryption**: Votes are encrypted; keys derived securely.
-- **CSRF**: Placeholder token in forms; not fully implemented.
-- **HTTPS**: Enforced via TLS certificates in `certs/`.
+- **Authentication**: External (ASF OAuth via `asfquart`); no local auth.
+- **Authorization**: PMC-member role check for election creation (`R.pmc_member`), per-election `owner_pid` enforcement for all management pages and mutations, and per-issue `mayvote` eligibility checks for voting and supporting documents.
+- **Encryption**: Votes are encrypted at rest; keys are derived with Argon2 and HKDF.
+- **CSRF**: Session-scoped random CSRF tokens validated on all `/do-*` `POST` routes (`csrf_token` form field or `X-CSRFToken` header), alongside `asfquart`'s `SameSite=Strict` session cookies.
+- **Output Encoding**: Templates render through `asfquart` with `ezt.FORMAT_HTML` escaping; client-side STV data is passed via HTML-escaped JSON data attributes rather than inline `<script>` interpolation.
+- **HTTPS**: Enforced via TLS certificates in `certs/` or an upstream reverse proxy.
 
 ### Development and Deployment
 

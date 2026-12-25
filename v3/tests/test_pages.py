@@ -17,6 +17,7 @@
 
 import datetime
 import importlib.util
+import json
 import tempfile
 import time
 import unittest
@@ -37,7 +38,9 @@ class Forms(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
-        if tag == 'form':
+        if attrs.get('id') == 'stv-candidates-data':
+            self.stv_candidates = json.loads(attrs['data-candidates'])
+        elif tag == 'form':
             self.current = {'method': attrs.get('method', 'GET'), 'fields': {}}
             self.forms[attrs.get('action', '')] = self.current
         elif tag == 'input' and self.current is not None and attrs.get('name'):
@@ -197,6 +200,21 @@ class PageTests(DatabaseTestCase, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 404)
         self.assertEqual(other.get_issue(iid)[0], 'Other issue')
 
+    async def test_issue_deleted_between_lookup_and_edit_returns_404(self):
+        election = self.create_election()
+        iid = election.add_issue('Approve', '', 'yna', None)
+        edit_issue = type(election).edit_issue
+
+        def delete_then_edit(current, iid, *args):
+            election.delete_issue(iid)
+            return edit_issue(current, iid, *args)
+
+        with patch.object(type(election), 'edit_issue', delete_then_edit):
+            response = await self.post(
+                f'/do-edit-issue/{election.eid}/{iid}', form={'title': 'Changed'}
+            )
+        self.assertEqual(response.status_code, 404)
+
     async def test_date_validation_and_utc_roundtrip(self):
         election = self.create_election()
         path = f'/do-set-open_at/{election.eid}'
@@ -252,6 +270,48 @@ class PageTests(DatabaseTestCase, unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(response.status_code, 303)
         self.assertTrue(election.has_voted_upon('bob')[public])
+
+    async def test_vote_page_preserves_stv_data_and_escapes_descriptions(self):
+        election = self.create_election()
+        special = '"\'\\\n<script>alert(1)</script>'
+        title, asfid, name = 'Title' + special, 'id' + special, 'Name' + special
+        stv = election.add_issue(
+            title,
+            special,
+            'stv',
+            {'version': 2, 'seats': 1, 'labelmap': {'a': [asfid, name]}},
+        )
+        yna = election.add_issue(
+            'Approve',
+            'Read doc:statements.html\ndoc:../secret.txt doc:"onclick=alert(1)',
+            'yna',
+            None,
+        )
+        election.add_voter('alice')
+        election.open(self.pdb)
+        response = await self.client.get(f'/vote-on/{election.eid}', scheme='https')
+        self.assertEqual(response.status_code, 200)
+        html = await response.get_data(as_text=True)
+        self.assertNotIn('<script>alert(1)</script>', html)
+        self.assertEqual(
+            Forms(html).stv_candidates,
+            {
+                stv: {
+                    'seats': 1,
+                    'title': title,
+                    'candidates': [{'label': 'a', 'asfid': asfid, 'name': name}],
+                }
+            },
+        )
+        self.assertIn(
+            '<pre class="mb-0">&quot;&#39;\\\n&lt;script&gt;alert(1)&lt;/script&gt;</pre>',
+            html,
+        )
+        self.assertIn(
+            f'<pre class="mb-0">Read <a href="/docs/{yna}/statements.html">statements.html</a>\n'
+            'doc:../secret.txt doc:&quot;onclick=alert(1)</pre>',
+            html,
+        )
 
     async def test_invalid_stv_submission_is_rejected_before_any_issue_is_recorded(
         self,

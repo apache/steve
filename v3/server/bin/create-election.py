@@ -41,6 +41,18 @@ DB_FNAME = THIS_DIR.parent / 'steve.db'
 VALID_VTYPES = {'yna', 'stv'}
 
 
+class _UniqueKeyLoader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        self.flatten_mapping(node)
+        mapping = {}
+        for key_node, value_node in node.value:
+            key = self.construct_object(key_node, deep=deep)
+            if key in mapping:
+                raise ValueError(f'Duplicate YAML key: {key!r}')
+            mapping[key] = self.construct_object(value_node, deep=deep)
+        return mapping
+
+
 def parse_datetime(dt):
     """Parse timestamps or YAML/ISO dates, interpreting timezone-free values as UTC."""
     if dt is None:
@@ -77,7 +89,7 @@ def validate_issue(issue):
 
 def main(yaml_file):
     with open(yaml_file, encoding='utf-8') as f:
-        data = yaml.safe_load(f)
+        data = yaml.load(f, Loader=_UniqueKeyLoader)
     if not isinstance(data, dict) or not isinstance(data.get('election'), dict):
         raise ValueError('YAML must contain an election mapping')
 
@@ -112,6 +124,8 @@ def main(yaml_file):
         raise ValueError('record must be a list of pid values')
     if len(set(record)) != len(record):
         raise ValueError('record contains duplicate pid values')
+    if record and not issues:
+        raise ValueError('Cannot assign voters without at least one issue')
 
     db = steve.election.Election.open_database(DB_FNAME)
     with closing(db.conn), db.conn:

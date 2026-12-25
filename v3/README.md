@@ -243,10 +243,18 @@ are scoped to an operation. `Election.create(..., db=db)` and `PersonDB(db)`
 borrow an existing database connection; the caller owns its transaction and
 connection lifetime.
 
-## Threat Model
+## Security and Threat Model
 
-There are two primary threat vectors that can compromise the cryptographic
-records of elections, people, issues, and their votes:
+### Trust Boundaries
+
+- **Voters (authenticated ASF committers)**: May view and cast ballots only for issues where they have a `mayvote` record in an open election, and may fetch per-issue documents under `/docs/<iid>/` for those issues. Committers who do not own an election are not trusted to view management pages or mutate that election.
+- **Election creators and owners (authenticated ASF PMC members / `owner_pid`)**: PMC members present in the `person` table may create elections. Only an election's `owner_pid` may manage, edit, open, or close it; issue operations are strictly scoped to the election's `eid`. The `authz` column does not currently grant delegated management access.
+- **Web defenses**: `asfquart` serves templates with `ezt.FORMAT_HTML` escaping and sets `__Host-session` cookies with `SameSite=Strict`, `Secure`, and `HttpOnly`. All `/do-*` mutations require `POST` with a session CSRF token, and structured ballot data is serialized into HTML-escaped JSON attributes rather than interpolated into inline `<script>` literals.
+- **Tamper detection (`is_tampered`)**: `opened_key` detects post-opening modifications to election metadata, issues, or eligible voters. Verification runs during offline tallying (`server/bin/tally.py`) rather than on every web vote request because recomputing `opened_key` invokes Argon2, which would introduce a per-request CPU and memory DoS vector on the voting path while application writes are already constrained by ownership, election scoping, state checks, foreign keys, and atomic transactions.
+
+### Primary Threats to Vote Records
+
+There are two primary threat vectors that can compromise the cryptographic records of elections, people, issues, and their votes:
 
 1. **root** on the system
 2. Remote Code Execution (RCE) that can surface necessary rows from the database

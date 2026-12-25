@@ -42,9 +42,11 @@ class CreateElectionTests(DatabaseTestCase):
             'record': ['iroh'],
         }
 
-    def run_import(self):
+    def run_import(self, yaml_text=None):
         path = self.db_path.parent / 'election.yaml'
-        path.write_text(yaml.safe_dump(self.definition))
+        if yaml_text is None:
+            yaml_text = yaml.safe_dump(self.definition)
+        path.write_text(yaml_text)
         with patch.object(create_election, 'DB_FNAME', self.db_path):
             return create_election.main(path)
 
@@ -60,6 +62,31 @@ class CreateElectionTests(DatabaseTestCase):
                 with self.assertRaises(ValueError):
                     self.run_import()
                 self.assertEqual(Election.owned_elections(self.db_path, 'alice'), [])
+
+    def test_duplicate_candidate_label_leaves_no_election(self):
+        with self.assertRaisesRegex(ValueError, "Duplicate YAML key: 'a'"):
+            self.run_import("""
+                election: {title: Election, owner_pid: alice}
+                issues:
+                  - title: Choose a candidate
+                    vtype: stv
+                    kv:
+                      version: 2
+                      seats: 1
+                      labelmap:
+                        a: [alice, Alice]
+                        a: [bob, Bob]
+                        b: [iroh, Iroh]
+            """)
+        self.assertEqual(Election.owned_elections(self.db_path, 'alice'), [])
+
+    def test_voters_without_issues_leave_no_election(self):
+        self.definition['issues'] = []
+        with self.assertRaisesRegex(
+            ValueError, 'Cannot assign voters without at least one issue'
+        ):
+            self.run_import()
+        self.assertEqual(Election.owned_elections(self.db_path, 'alice'), [])
 
     def test_storage_failure_rolls_back_election_and_issues(self):
         self.pdb.db.conn.executescript("""

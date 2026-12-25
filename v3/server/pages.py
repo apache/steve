@@ -23,10 +23,13 @@
 import pathlib
 import datetime
 import functools
+import json
 import logging
 import random
+import re
 import secrets
 from contextlib import closing
+from urllib.parse import quote
 
 from easydict import EasyDict as edict
 import asfpy.stopwatch
@@ -61,19 +64,20 @@ T_BAD_PID = APP.load_template(TEMPLATES / 'e_bad_pid.ezt')
 
 
 def rewrite_description(issue):
-    """Rewrite issue description: wrap in <pre> and convert doc:filename to links."""
-    import re
-
+    """Split the description into plain text and document links for EZT."""
     desc = issue.description or ''
-
-    # Replace doc:filename with <a> link
-    def repl(match):
+    parts = []
+    start = 0
+    for match in re.finditer(r'doc:([A-Za-z0-9][A-Za-z0-9._-]*)', desc):
+        if start < match.start():
+            parts.append(edict(text=desc[start : match.start()], doc_href=None))
         filename = match.group(1)
-        return f'<a href="/docs/{issue.iid}/{filename}">{filename}</a>'
-
-    desc = re.sub(r'doc:([^\s]+)', repl, desc)
-    # Wrap in <pre>
-    issue.description = f'<pre>{desc}</pre>'
+        href = f'/docs/{issue.iid}/{quote(filename, safe="")}'
+        parts.append(edict(text=filename, doc_href=href))
+        start = match.end()
+    if start < len(desc):
+        parts.append(edict(text=desc[start:], doc_href=None))
+    issue.description_parts = parts
 
 
 async def basic_info():
@@ -269,6 +273,10 @@ def load_election_issue(func):
     async def loader(e, iid):
         try:
             i = e.get_issue(iid)
+
+            ### get_issue() should return an edict. fix it here.
+            issue = edict(iid=iid, title=i[0], description=i[1], vtype=i[2], kv=i[3])
+            return await func(e, issue)
         except steve.election.IssueNotFound:
             result = await basic_info()
             result.title = 'Unknown Issue'
@@ -277,11 +285,6 @@ def load_election_issue(func):
             # Note: result.uid (and friends) are needed for the navbar.
             raise_404(T_BAD_IID, result)
             # NOTREACHED
-
-        ### get_issue() should return an edict. fix it here.
-        issue = edict(iid=iid, title=i[0], description=i[1], vtype=i[2], kv=i[3])
-
-        return await func(e, issue)
 
     return loader
 
@@ -336,6 +339,17 @@ async def vote_on_page(election):
         # Shuffle candidates to prevent bias towards the first listed candidate
         random.shuffle(issue.candidates)
 
+    result.stv_candidates_json = json.dumps(
+        {
+            issue.iid: {
+                'seats': issue.seats,
+                'title': issue.title,
+                'candidates': issue.candidates,
+            }
+            for issue in issues_stv
+        }
+    )
+
     # Compute counts and plurals
     yna_count = len(issues_yna)
     stv_count = len(issues_stv)
@@ -348,7 +362,6 @@ async def vote_on_page(election):
     result.issues = issues_stv + issues_yna
     result.issue_count = len(result.issues)
 
-    # Rewrite descriptions in-place
     for issue in result.issues:
         rewrite_description(issue)
 

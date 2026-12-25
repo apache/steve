@@ -190,7 +190,7 @@
         </div>
 
         <div id="description-[issues.iid]" class="description mt-2 text-muted small">
-          [issues.description]
+          <pre class="mb-0">[for issues.description_parts][if-any issues.description_parts.doc_href]<a href="[issues.description_parts.doc_href]">[issues.description_parts.text]</a>[else][issues.description_parts.text][end][end]</pre>
           <div class="mt-1">
             <i class="bi bi-people me-1"></i>Seats available: <strong>[issues.seats]</strong>
           </div>
@@ -226,7 +226,7 @@
           </div>
         </div>
         <div id="description-[issues.iid]" class="description mt-2 text-muted small">
-          [issues.description]
+          <pre class="mb-0">[for issues.description_parts][if-any issues.description_parts.doc_href]<a href="[issues.description_parts.doc_href]">[issues.description_parts.text]</a>[else][issues.description_parts.text][end][end]</pre>
         </div>
       </div><!-- /YNA issue -->
 
@@ -324,22 +324,12 @@
         integrity="sha384-DgmC6Xe2bSN2WjTDXzWYbUbxyhNP+NNkGDR/g78pCXV7E7rcVTGxVg0uIVCUUcBc"
         crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 
+<div id="stv-candidates-data" data-candidates="[stv_candidates_json]" hidden></div>
 <script>
 (function () {
   'use strict';
 
-  // ── Candidate data embedded by server ────────────────────────────────────
-  // Each STV issue emits its candidates here so the modal can populate them
-  // without any XHR. Format: { iid: {seats, title, candidates: [{label, asfid, name}, ...]}, ... }
-  const STV_CANDIDATES = {
-[for issues][is issues.vtype "stv"]    "[issues.iid]": {
-      seats: [issues.seats],
-      title: "[issues.title]",
-      candidates: [
-[for issues.candidates]        { label: "[issues.candidates.label]", asfid: "[issues.candidates.asfid]", name: "[issues.candidates.name]" },
-[end]      ]
-    },
-[end][end]  };
+  const STV_CANDIDATES = JSON.parse(document.getElementById('stv-candidates-data').dataset.candidates);
 
   // ── State ─────────────────────────────────────────────────────────────────
   let currentIID   = null;
