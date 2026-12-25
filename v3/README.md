@@ -209,10 +209,52 @@ A basic example of using the API is available via the
 
 See [tests/README.md](tests/README.md) for details on testing the codebase.
 
-## Threat Model
+## Management and Data Integrity
 
-There are two primary threat vectors that can compromise the cryptographic
-records of elections, people, issues, and their votes:
+Election creation requires an authenticated ASF PMC member whose account is
+present in the person database. Management of an existing election is restricted
+to its `owner_pid`. The `authz` field is reserved for a future delegation policy
+and currently grants no additional management access.
+
+All `/do-*` mutations require POST and a session CSRF token. HTML forms send
+`csrf_token`; JSON requests send `X-CSRFToken`. Opening and closing elections
+via GET is not supported. State conflicts return HTTP 409, invalid ballots
+return HTTP 400, and ineligible voters receive HTTP 403. A submitted ballot is
+atomic across all of its issues.
+
+Advisory dates entered in the web UI are stored as midnight UTC and displayed in
+UTC. They do not schedule opening or closing. Once opened, the opening date is
+fixed; once closed, both dates are fixed. Manual opening and closing record the
+actual operation time.
+
+The YAML creation script validates voters without rewriting their IDs and
+creates the election, issues, and eligibility records in one transaction.
+Missing voters and database failures leave no partially created election.
+Timezone-free YAML dates and datetimes are interpreted as UTC; integer
+timestamps remain seconds since the Unix epoch.
+
+Application database connections enforce SQLite foreign keys. Before deploying
+this behavior against an existing database, run `PRAGMA foreign_key_check` on a
+consistent backup and resolve any reported orphan records. Do not delete
+historical voting data to silence integrity errors.
+
+Use `Election` and `PersonDB.open()` as context managers when their connections
+are scoped to an operation. `Election.create(..., db=db)` and `PersonDB(db)`
+borrow an existing database connection; the caller owns its transaction and
+connection lifetime.
+
+## Security and Threat Model
+
+### Trust Boundaries
+
+- **Voters (authenticated ASF committers)**: May view and cast ballots only for issues where they have a `mayvote` record in an open election, and may fetch per-issue documents under `/docs/<iid>/` for those issues. Committers who do not own an election are not trusted to view management pages or mutate that election.
+- **Election creators and owners (authenticated ASF PMC members / `owner_pid`)**: PMC members present in the `person` table may create elections. Only an election's `owner_pid` may manage, edit, open, or close it; issue operations are strictly scoped to the election's `eid`. The `authz` column does not currently grant delegated management access.
+- **Web defenses**: `asfquart` serves templates with `ezt.FORMAT_HTML` escaping and sets `__Host-session` cookies with `SameSite=Strict`, `Secure`, and `HttpOnly`. All `/do-*` mutations require `POST` with a session CSRF token, and structured ballot data is serialized into HTML-escaped JSON attributes rather than interpolated into inline `<script>` literals.
+- **Tamper detection (`is_tampered`)**: `opened_key` detects post-opening modifications to election metadata, issues, or eligible voters. Verification runs during offline tallying (`server/bin/tally.py`) rather than on every web vote request because recomputing `opened_key` invokes Argon2, which would introduce a per-request CPU and memory DoS vector on the voting path while application writes are already constrained by ownership, election scoping, state checks, foreign keys, and atomic transactions.
+
+### Primary Threats to Vote Records
+
+There are two primary threat vectors that can compromise the cryptographic records of elections, people, issues, and their votes:
 
 1. **root** on the system
 2. Remote Code Execution (RCE) that can surface necessary rows from the database

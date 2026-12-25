@@ -15,7 +15,7 @@
 # specific language governing permissions and limitations
 # under the License.
 
-# The votestring will be lower-cased. What is the result?
+# validate_vote requires canonical lowercase tokens. tally counts historical values as stored.
 YES = {
     'y',
     'yes',
@@ -29,6 +29,12 @@ NO = {
     'false',
 }
 # "abstain" is any other (non-affirmative) value.
+
+
+def validate_vote(votestring: str, _kv) -> None:
+    """Reject unsupported submissions without changing how historical votes tally."""
+    if votestring not in YES | NO | {'a', 'abstain', ''}:
+        raise ValueError('Invalid YNA vote')
 
 
 def tally(votestrings, _kv):

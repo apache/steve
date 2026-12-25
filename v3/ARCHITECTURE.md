@@ -43,7 +43,7 @@ v3/
 - **Authentication**: Relies on external ASF authentication via `asfquart.auth`. Requires committer-level access for most operations.
 - **Templates**: Uses EZT (Easy Template) for server-side rendering. Templates are stored in `templates/` and use `[variable]` syntax for substitution. Includes includes for headers/footers.
 - **Static Assets**: Served from `static/` directory, including Bootstrap CSS/JS, custom CSS, and JavaScript utilities.
-- **Middleware**: Includes session management, CSRF protection (placeholder), and flash messages for user feedback.
+- **Middleware**: Includes session management, session-token CSRF protection for mutations, and flash messages for user feedback. Election management is restricted to the election owner; `authz` delegation is not implemented.
 
 ### Business Logic Layer (`steve/`)
 
@@ -93,11 +93,12 @@ v3/
 
 ### Security
 
-- **Authentication**: External (ASF OAuth); no local auth.
-- **Authorization**: Role-based (committer, PMC member) via decorators.
-- **Encryption**: Votes are encrypted; keys derived securely.
-- **CSRF**: Placeholder token in forms; not fully implemented.
-- **HTTPS**: Enforced via TLS certificates in `certs/`.
+- **Authentication**: External (ASF OAuth via `asfquart`); no local auth.
+- **Authorization**: PMC-member role check for election creation (`R.pmc_member`), per-election `owner_pid` enforcement for all management pages and mutations, and per-issue `mayvote` eligibility checks for voting and supporting documents.
+- **Encryption**: Votes are encrypted at rest; keys are derived with Argon2 and HKDF.
+- **CSRF**: Session-scoped random CSRF tokens validated on all `/do-*` `POST` routes (`csrf_token` form field or `X-CSRFToken` header), alongside `asfquart`'s `SameSite=Strict` session cookies.
+- **Output Encoding**: Templates render through `asfquart` with `ezt.FORMAT_HTML` escaping; client-side STV data is passed via HTML-escaped JSON data attributes rather than inline `<script>` interpolation.
+- **HTTPS**: Enforced via TLS certificates in `certs/` or an upstream reverse proxy.
 
 ### Development and Deployment
 
