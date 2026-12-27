@@ -26,6 +26,11 @@ From the repository root (where this `AGENTS.md` file lives), run the following 
     uv run python -m unittest discover -s tests -p 'test_*.py'
     ```
 
+5.  **EZT Template Linting**: Validate templates under `v3/server/templates` from the repository root.
+    ```bash
+    uvx ezt-lint==0.1.0 check v3/server/templates --base-format html --follow-includes --strict
+    ```
+
 ## Development Standards
 
 - **Language**: All code, documentation, and comments MUST be written in **English**.
