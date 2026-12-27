@@ -66,3 +66,22 @@ jobs:
       - name: Run regression tests
         working-directory: v3
         run: uv run python -m unittest discover -s tests -p 'test_*.py'
+
+  lint-templates:
+    name: Lint EZT templates
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: v3/pyproject.toml
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Check EZT templates
+        run: >-
+          uvx ezt-lint==0.1.0
+          check v3/server/templates --base-format html --follow-includes --strict
