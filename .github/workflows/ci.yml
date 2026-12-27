@@ -83,5 +83,5 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Check EZT templates
         run: >-
-          uvx --from git+https://github.com/tisonkun/ezt-lint@bff4050123b208d743023bb516d2ff3cb6e558b8
-          ezt-lint check v3/server/templates --base-format html --follow-includes --strict
+          uvx ezt-lint==0.1.0
+          check v3/server/templates --base-format html --follow-includes --strict
