@@ -31,9 +31,10 @@ github:
     issues: true
   enabled_merge_buttons:
     squash: true
-    squash_commit_message: PR_TITLE
-    merge: false
-    rebase: false
+    squash_commit_message: DEFAULT
+    merge: true
+    merge_commit_message: DEFAULT
+    rebase: true
   pull_requests:
     allow_auto_merge: true
     allow_update_branch: true
